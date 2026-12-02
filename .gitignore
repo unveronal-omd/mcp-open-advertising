@@ -105,3 +105,6 @@ packages/*/tests/live/last-run.json
 
 # Local Claude Code auto-memory (persists across sessions; not project code)
 .claude/projects/
+
+# cm360 per-user Cloud Run: deployment identifiers
+scripts/cm360-cloud-run/env.local.sh

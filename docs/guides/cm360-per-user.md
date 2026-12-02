@@ -39,6 +39,16 @@ The two client secrets belong in Secret Manager. They are kept out of the genera
 - **Logging.** Token Vault and connect events log fixed outcomes (`ok`, `not_connected`, `scope_missing`, `misconfigured`, `error`, `unreachable`) and short Auth0 error codes only, never tokens, user IDs or emails.
 - **Instances.** Run at most one instance: sessions, the Google-token cache and the CM360 rate limit live in memory.
 
+## Deploy (Cloud Run)
+
+`scripts/cm360-cloud-run/` deploys only cm360-mcp with `gcloud` (not the fleet Terraform or Cloud Build). Copy `env.local.example.sh` to the git-ignored `env.local.sh` (project, Auth0 domain, the two client IDs), then:
+
+1. `01_bootstrap.sh`: APIs, the shared Artifact Registry repo, a runtime and a build service account, and a `_Default` exclusion for this service's request logs (their URLs carry sign-in codes).
+2. `CONNECT_SECRET_FILE=… VAULT_SECRET_FILE=… 02_secrets.sh`: the two Auth0 client secrets into Secret Manager, readable by the runtime account only. Without the variables it prompts.
+3. `03_build.sh`: Cloud Build of the committed tree (`SERVER_NAME=cm360-mcp`); prints the digest.
+4. `04_deploy.sh <image>@sha256:…`: sets every variable in the table above from `env.local.sh`, pins the secrets' current versions, one instance at most, no invoker check.
+5. `05_rollback.sh [revision]`: lists revisions, or routes all traffic to one.
+
 ## Known limits
 
 - In Google's Testing mode the consent screen accepts listed test users only (at most 100), and users reconnect about every 7 days until the app is verified.
