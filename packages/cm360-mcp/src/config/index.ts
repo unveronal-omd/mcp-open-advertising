@@ -9,6 +9,9 @@ import {
   parseConfigWithSchema,
   getDefaultHost,
 } from "@cesteral/shared";
+import { loadPerUserConfig } from "./per-user.js";
+
+export type { PerUserConfig } from "./per-user.js";
 
 loadDotEnv();
 
@@ -46,3 +49,9 @@ export function parseConfig(): AppConfig {
 }
 
 export const mcpConfig = parseConfig();
+
+/**
+ * Per-user Google access, or undefined. Kept out of `mcpConfig` so the Auth0
+ * client secrets never travel with the general config.
+ */
+export const perUserConfig = loadPerUserConfig(process.env, mcpConfig.mcpAuthMode);

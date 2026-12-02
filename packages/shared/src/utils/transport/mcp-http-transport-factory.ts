@@ -286,6 +286,47 @@ export interface TransportFactoryConfig {
   healthExtras?: () => Record<string, unknown>;
   /** Server-card metadata served at `/.well-known/mcp/server-card.json`. */
   serverCard?: ServerCardExtras;
+  /**
+   * Extra HTTP routes served beside `/mcp`, such as a browser sign-in step.
+   * Each is an exact-path GET; the factory refuses one that would shadow a route
+   * it owns (see `RESERVED_ROUTE_PATHS`). The Host check applies to them; the
+   * Origin check does not, because a browser reaches them by cross-site
+   * redirects and navigations, not by fetch.
+   */
+  extraRoutes?: ExtraRoute[];
+}
+
+/** One extra HTTP route (see `TransportFactoryConfig.extraRoutes`). */
+export interface ExtraRoute {
+  /** GET only: these routes skip the Origin check, so they must not take cross-site POSTs. */
+  method: "GET";
+  /** Exact path, e.g. `/connect`. No parameters or wildcards. */
+  path: string;
+  handler: (c: Context) => Response | Promise<Response>;
+}
+
+/** Paths the factory serves itself; an extra route may not take one. */
+export const RESERVED_ROUTE_PATHS: readonly string[] = [
+  "/mcp",
+  "/health",
+  "/.well-known/oauth-protected-resource",
+  "/.well-known/mcp/server-card.json",
+];
+
+/** Throw at startup on an extra route that is malformed, reserved or duplicated. */
+export function assertValidExtraRoutes(routes: readonly ExtraRoute[]): void {
+  const seen = new Set<string>();
+  for (const route of routes) {
+    if (!/^\/[A-Za-z0-9._~/-]*$/.test(route.path) || route.path.includes("//")) {
+      throw new Error(`Extra route path must be an exact path: ${route.path}`);
+    }
+    if (RESERVED_ROUTE_PATHS.includes(route.path.replace(/\/+$/, "") || "/")) {
+      throw new Error(`Extra route may not shadow a factory route: ${route.path}`);
+    }
+    const key = `${route.method} ${route.path}`;
+    if (seen.has(key)) throw new Error(`Duplicate extra route: ${key}`);
+    seen.add(key);
+  }
 }
 
 /** Minimal MCP server interface required by the factory. */
@@ -322,6 +363,7 @@ export function createMcpHttpTransport(
   const app = new Hono<{ Bindings: HonoBindings }>();
   const sessionTransports = new Map<string, McpSessionTransport>();
   const { sessionServiceStore, authStrategy } = platformConfig;
+  assertValidExtraRoutes(platformConfig.extraRoutes ?? []);
 
   warnIfProtectedResourceMetadataIncomplete(config.mcpAuthMode, logger);
 
@@ -892,6 +934,19 @@ export function createMcpHttpTransport(
         rejectBeforeRouting(c, 413, JsonRpcErrorCode.InvalidRequest, "Request body too large"),
     })
   );
+
+  // Extra routes (e.g. a browser sign-in step): Host-checked like /mcp, but
+  // no Origin check (they are reached by cross-site navigation).
+  for (const route of platformConfig.extraRoutes ?? []) {
+    app.get(route.path, async (c) => {
+      const host = c.req.header("host") ?? new URL(c.req.url).host;
+      if (dnsRebinding.check({ host, origin: undefined }) === "host") {
+        logger.warn({ host, path: route.path }, "Rejected request with invalid Host header");
+        return c.json({ error: "Invalid host. DNS rebinding protection." }, 403);
+      }
+      return route.handler(c);
+    });
+  }
 
   // POST /mcp — JSON-RPC over Streamable HTTP
   app.post("/mcp", async (c) => {

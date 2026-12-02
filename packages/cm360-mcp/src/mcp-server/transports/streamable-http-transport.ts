@@ -9,7 +9,8 @@
  */
 
 import type { Logger } from "pino";
-import type { AppConfig } from "../../config/index.js";
+import { perUserConfig, type AppConfig } from "../../config/index.js";
+import { createPerUserAccess } from "../../auth/per-user-auth.js";
 import { createMcpServer } from "../server.js";
 import {
   createAuthStrategy,
@@ -26,15 +27,25 @@ import { rateLimiter } from "../../utils/platform.js";
 import { RETRY_CONFIG } from "../../services/cm360/cm360-http-client.js";
 
 function buildPlatformConfig(config: AppConfig, logger: Logger): TransportFactoryConfig {
+  const baseStrategy = createAuthStrategy(config.mcpAuthMode as AuthMode, {
+    scopes: [
+      "https://www.googleapis.com/auth/dfareporting",
+      "https://www.googleapis.com/auth/dfatrafficking",
+    ],
+    jwtSecret: config.mcpAuthSecretKey,
+    logger,
+  });
+  // Per-user mode (oauth + Auth0 Token Vault): each caller's own Google token,
+  // plus the sign-in routes. See docs/guides/cm360-per-user.md.
+  const perUser =
+    perUserConfig && config.mcpAuthMode === "oauth"
+      ? createPerUserAccess(perUserConfig, baseStrategy, logger)
+      : undefined;
+  if (perUser) logger.info({ event: "per_user_mode" }, "Per-user Google access enabled");
+
   return {
-    authStrategy: createAuthStrategy(config.mcpAuthMode as AuthMode, {
-      scopes: [
-        "https://www.googleapis.com/auth/dfareporting",
-        "https://www.googleapis.com/auth/dfatrafficking",
-      ],
-      jwtSecret: config.mcpAuthSecretKey,
-      logger,
-    }),
+    authStrategy: perUser?.authStrategy ?? baseStrategy,
+    ...(perUser ? { extraRoutes: perUser.extraRoutes } : {}),
     corsAllowHeaders: [
       "Content-Type",
       "Authorization",

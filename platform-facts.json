@@ -56,7 +56,7 @@
       "verifyBy": "2027-02-11",
       "refreshDue": null,
       "loadBearing": true,
-      "codeRefs": ["packages/cm360-mcp/src/config/index.ts:20"]
+      "codeRefs": ["packages/cm360-mcp/src/config/index.ts:23"]
     },
     {
       "id": "meta.api_version",
@@ -731,7 +731,7 @@
       "verifyBy": "2027-03-24",
       "refreshDue": null,
       "loadBearing": true,
-      "codeRefs": ["packages/cm360-mcp/src/config/index.ts:24"]
+      "codeRefs": ["packages/cm360-mcp/src/config/index.ts:27"]
     },
     {
       "id": "dbm.rate_limit_default",
