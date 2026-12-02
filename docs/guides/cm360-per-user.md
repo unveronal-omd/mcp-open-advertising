@@ -32,6 +32,8 @@ The two client secrets belong in Secret Manager. They are kept out of the genera
 
 `/connect` runs the same steps without an MCP client, for a user who needs to connect again.
 
+**Auth0 tenant setting (required):** `authorization_response_iss_parameter_supported` must be `false` (`auth0 api patch tenants/settings`). New tenants have it on, so Auth0 adds its own `iss` to the sign-in redirect (RFC 9207). That does not match the issuer this server advertises, and claude.ai stops the connection ("couldn't confirm the identity of … sign-in service"). Found 2026-12-02; the tenant the DV360 server uses predates the setting and never sends `iss`.
+
 ## Behaviour
 
 - **Not connected.** A user without a Google grant gets a tool error naming `<public URL>/connect`, not a 401. A 401 at session start would trap claude.ai in a sign-in loop. For the same reason the adapter's `validate()` makes no upstream call.

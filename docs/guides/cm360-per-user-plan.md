@@ -1,6 +1,6 @@
 # Plan: cm360-mcp on Cloud Run with per-user Google access
 
-Status: **Milestone 1 implemented** (2026-12-02, branch `feat/cm360-per-user`, awaiting review); Milestone 2 not started.
+Status: **Milestone 1 implemented** (2026-12-02, branch `feat/cm360-per-user`, awaiting review); Milestone 2 in progress: deployed 2026-12-02 (revision `cm360-mcp-00001-jwq`); first user connected and listed profiles.
 
 ## Goal
 
@@ -95,7 +95,7 @@ Done when: the checks pass, the code is on a feature branch, and it has been rev
    - A call more than an hour after sign-in still works, which shows Token Vault refreshes the Google token.
    - A user who hasn't connected gets the `/connect` message.
    - Prerequisite: each test user must already have a CM360 user profile.
-   - From the Milestone 1 review, kept as in DV360 and to confirm live: claude.ai accepts the final redirect although Auth0, not this server's advertised issuer, issues the code (RFC 9207 `iss`); whether Auth0 returns `state` on `/connect/complete` (if it always does, make the state check mandatory there); a local http run in Safari drops the `Secure` flow cookie.
+   - From the Milestone 1 review, kept as in DV360 and to confirm live: claude.ai accepts the final redirect although Auth0, not this server's advertised issuer, issues the code (RFC 9207 `iss`; **result 2026-12-02:** claude.ai refused it while the tenant sent `iss`; with `authorization_response_iss_parameter_supported` off, as on DV360's tenant, sign-in works); whether Auth0 returns `state` on `/connect/complete` (if it always does, make the state check mandatory there); a local http run in Safari drops the `Secure` flow cookie.
 6. **Close out**
    - An operator note (with placeholders, no real IDs).
    - A current-state update.
