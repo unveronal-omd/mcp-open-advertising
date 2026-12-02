@@ -1,6 +1,6 @@
 # Plan: cm360-mcp on Cloud Run with per-user Google access
 
-Status: **Milestone 1 implemented** (2026-12-02, branch `feat/cm360-per-user`, awaiting review); Milestone 2 in progress: deployed 2026-12-02 (revision `cm360-mcp-00001-jwq`); first user connected and listed profiles.
+Status: **done** (2026-12-02). Milestone 1 merged (`d1424f6e`); Milestone 2 deployed (revision `cm360-mcp-00001-jwq`) and the live check passed with two users. Results below; operating notes in [cm360-per-user.md](cm360-per-user.md#operations).
 
 ## Goal
 
@@ -102,6 +102,26 @@ Done when: the checks pass, the code is on a feature branch, and it has been rev
    - The steps for adding the Writer role later.
 
 Done when: the live checks pass with two users.
+
+## Results (2026-12-02)
+
+| Check                                                                              | Result                                                                                        |
+| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `/health` 200; `/mcp` without a token 401 with `resource_metadata`                 | Passed                                                                                        |
+| Sign-in from claude.ai (Google sign-in, CM360 consent, back to Claude)             | Passed after one tenant change, below                                                         |
+| Two users with different CM360 access each see only their own profiles and reports | Passed                                                                                        |
+| A write tool is refused with 403 `insufficient_scope` (Reader role)                | Passed: Claude tried writes, none reached CM360                                               |
+| A user without the role is refused                                                 | Passed (`insufficient_scope` with `mcp:read`)                                                 |
+| A call 67 minutes after the Google consent, without reconnecting                   | Passed: Token Vault refreshed the Google token                                                |
+| The not-connected `/connect` message                                               | Not seen live (every user connects Google during sign-in); covered by `per-user-http.test.ts` |
+
+Changes from the plan, found while doing it:
+
+- **The Auth0 tenant must not send `iss` in the authorization response.** New tenants have `authorization_response_iss_parameter_supported` on (RFC 9207); Auth0's `iss` does not match the issuer this server advertises, and claude.ai stopped the connection. Turned off, as on the DV360 server's older tenant. Keeping it on would need this server to proxy the whole code and token exchange.
+- The sign-in connection has offline access off; only the Token Vault connection needs a Google refresh token.
+- The API has offline access off (as DV360's): claude.ai reconnects when the 24h Auth0 token expires.
+- The tenant is in the US region.
+- Open question: report creation (`cm360_submit_report`, report schedules) needs `mcp:write`, so Readers cannot run new reports. Options: a role with `mcp:write` for report users (also allows entity edits), or a separate permission for report tools (a change to governed tool definitions).
 
 ## Known limits (from the earlier servers)
 

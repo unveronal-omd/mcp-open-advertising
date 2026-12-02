@@ -51,6 +51,29 @@ The two client secrets belong in Secret Manager. They are kept out of the genera
 4. `04_deploy.sh <image>@sha256:…`: sets every variable in the table above from `env.local.sh`, pins the secrets' current versions, one instance at most, no invoker check.
 5. `05_rollback.sh [revision]`: lists revisions, or routes all traffic to one.
 
+## Operations
+
+Placeholders: `<project>`, `<tenant>` (Auth0 tenant host), `<service URL>`, `<user id>` (Auth0 `sub`, e.g. `google-oauth2|…`), `<role id>`.
+
+**Add a user.** Add their Google account as a test user on the consent screen's Audience page. They add the connector in claude.ai (URL `<service URL>/mcp`, the Regular Web App's client ID and secret under Advanced settings) and connect once; Auth0 creates their user then. Assign the role, and they disconnect and reconnect so the new token carries the permission:
+
+```bash
+auth0 users search --query "email:\"name@example.com\""
+auth0 users roles assign "<user id>" --roles <role id>
+```
+
+Until the role is assigned every tool call is refused with `insufficient_scope` (logged as `event: insufficient_scope`). Each user needs a CM360 user profile of their own, or they connect but see nothing.
+
+**Remove a user.** `auth0 users roles remove "<user id>" --roles <role id>` stops access when their current Auth0 token expires (24h at most); `auth0 users delete "<user id>"` also drops their Token Vault grant. Remove them from the test users as well.
+
+**Rotate an Auth0 client secret.** Rotate it in Auth0, then `02_secrets.sh --rotate <secret name>` (prompts, or reads `CONNECT_SECRET_FILE` / `VAULT_SECRET_FILE`), then redeploy the same image with `04_deploy.sh`, which pins the new version. Rotating the Google client secret only touches the Auth0 connection that uses it (`auth0 api patch connections/<id>` with the new `options.client_secret`, sending the full `options` object).
+
+**Redeploy or roll back.** `03_build.sh` then `04_deploy.sh <image>@sha256:…` for new code; `05_rollback.sh` lists revisions and `05_rollback.sh <revision>` routes all traffic back.
+
+**Logs.** `gcloud logging read 'resource.labels.service_name="cm360-mcp"' --project=<project>`. Useful fields: `event: tool_access` (tool, success, clientId = the Auth0 `sub`), `event: insufficient_scope` (`requiredScope`), `type: connect.step` (step, outcome, reason), `type: token_vault.exchange` (failures at `warn`; successes only at `LOG_LEVEL=debug`). Request logs are excluded from storage because their URLs carry sign-in codes.
+
+**Add a Writer role later.** Create a role with `mcp:read` and `mcp:write` on the CM360 MCP API (`auth0 roles create`, then `auth0 api post roles/<id>/permissions`) and assign it as above; the API and the Regular Web App already allow `mcp:write`. Writes stay governed in the hosted default token mode `warn`. Note that creating and running a report (`cm360_submit_report`, report schedules) counts as a write today, so Readers can read existing reports but cannot run new ones.
+
 ## Known limits
 
 - In Google's Testing mode the consent screen accepts listed test users only (at most 100), and users reconnect about every 7 days until the app is verified.
